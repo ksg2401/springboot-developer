@@ -1,0 +1,169 @@
+package me.scpark.springdeveloper;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.transaction.Transactional;
+import me.scpark.springdeveloper.dao.Article;
+import me.scpark.springdeveloper.dto.AddArticleRequest;
+import me.scpark.springdeveloper.dto.UpdateArticleRequest;
+import me.scpark.springdeveloper.repository.BlogRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional // < 모두 실행되는데 왜 되는지 모름
+public class BlogApiControllerTest {
+
+    @Autowired
+    protected MockMvc mockMvc;
+
+    @Autowired
+    protected ObjectMapper objectMapper;
+
+    @Autowired
+    protected BlogRepository blogRepository;
+
+//    각각 할때마다 초기화 해주기
+    @BeforeEach
+    public void deleteAll(){
+        blogRepository.deleteAll();
+    }
+
+    @DisplayName("AddArticle : 블로그 글 추가에 성공한다.")
+    @Test
+    public void addArticle() throws Exception{
+        // given
+        final String url = "/api/articles";
+        final String title = "테스트";
+        final String content = "블로그 글 첫 번째 입니다.";
+        final AddArticleRequest article = new AddArticleRequest(title, content);
+        final String requestBody = objectMapper.writeValueAsString(article);
+
+        // when
+        ResultActions result = mockMvc.perform(post(url)
+                .contentType(MediaType.APPLICATION_JSON_VALUE)
+                .content(requestBody)); //Http Request 보내준다.
+        // then
+        result.andExpect(status().isCreated());
+        List<Article> articles = blogRepository.findAll();
+        assertThat(articles.size()).isEqualTo(1);
+        assertThat(articles.get(0).getTitle()).isEqualTo(title);
+        assertThat(articles.get(0).getContent()).isEqualTo(content);
+    }
+
+    @DisplayName("블로그 글 확인")
+    @Test
+    public void finaAllArticles2() throws Exception{
+        final String url = "/api/articles";
+
+        blogRepository.save(new Article("제목1", "내용1"));
+        blogRepository.save(new Article("제목2", "내용2"));
+
+        ResultActions result = mockMvc.perform(get(url).accept(MediaType.APPLICATION_JSON));
+
+        result
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].content").value("내용1"))
+                .andExpect(jsonPath("$[0].title").value("제목1"));
+    }
+
+    @DisplayName("findAllArticles: 블로그 글 목록 조회에 성공한다.")
+    @Test
+    public void findAllArticles() throws Exception{
+//        given : 데이터를 하나 삽입
+//        blogRepository.save(new Article("title", "content"));
+        final String url = "/api/articles";
+        blogRepository.save(Article.builder().title("title").content("content").build()); // 어디에 할당 되는지 알 수 있기 때문에이걸 많이 씀
+
+//        when : get 방식 /api/articles
+        final ResultActions resultActions = mockMvc.perform(get(url).accept(MediaType.APPLICATION_JSON));
+
+//        then : status OK이고 읽어온 데이터의 내용이 내가 삽입한 내용과 동일하다.
+        resultActions.andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].content").value("content"))
+                .andExpect(jsonPath("$[0].title").value("title"));
+    }
+    /*
+    * {
+    *   "title" : "아녕하세요",
+    *   "content" : "반갑습니다."
+    * }
+    * -> jsonPath("$.title"), jsonPath("$.content");
+    * */
+    @DisplayName("findArticle: 블로그 글 조회에 성공한다")
+    @Test
+    public void findArticle() throws Exception{
+//        given (데이터 준비 : 블로그글 하나 생성
+        final String url = "/api/articles/{id}";
+        final String title = "블로그 제목";
+        final String content = "블로그 내용";
+        Article savedArticle = blogRepository.save(Article.builder().title(title).content(content).build());
+
+//        when (실행 : 위에서 생성된 블로그글을 조회
+        final ResultActions resultActions = mockMvc.perform(get(url, savedArticle.getId()).accept(MediaType.APPLICATION_JSON));
+
+//        then (검증 : status가 200이고 조회한 블로그글 제목과 내용이 위에서 삽입한 그것과 동일한지 확인
+        resultActions.andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").value(content)) //반환된 JSON 객체의 content 값이 변수 content와 동일하고
+                .andExpect(jsonPath("$.title").value(title)); // 반환된 JSON 객체의 title 값이 변수 title과 동일한지 확인
+    }
+
+    @DisplayName("deleteArticle: 블로그 글 삭제에 성공한다.")
+    @Test
+    public void deleteArticle() throws Exception{
+        // given
+        final String url = "/api/articles/{id}";
+        final String title = "4월 16일";
+        final String content = "백엔드프로그래밍(II) 수입";
+        Article savedArticle = blogRepository.save(Article.builder().title(title).content(content).build());
+
+        // when
+        mockMvc.perform(delete(url, savedArticle.getId())).andExpect(status().isOk());
+
+        // then
+        List<Article> articles = blogRepository.findAll();
+        assertThat(articles).isEmpty();
+
+    }
+
+    @DisplayName("updateArticle: 블로그 글 수정에 성공한다.")
+    @Test
+    public void updateArticle() throws Exception{
+        //given : 레코드 생성
+        final String url = "/api/articles/{id}";
+        final String title = "JUnit에서 제목 변경";
+        final String content = "JUnit에서 내용 변경";
+        Article savedArticle = blogRepository.save(Article.builder().title(title).content(content).build());
+
+
+        final String newTitle = "JUnit에서 제목 변경";
+        final String newContent = "JUnit에서 내용 변경";
+        UpdateArticleRequest request = new UpdateArticleRequest(newTitle, newContent);
+
+        //when : /api/articles/ 생성된 레코드 id -> put 방식 요청
+        ResultActions result = mockMvc.perform(put(url, savedArticle.getId())
+                .contentType(MediaType.APPLICATION_JSON_VALUE)
+                .content(objectMapper.writeValueAsString(request)));
+
+        //then : status code가 200, repository에서 변경된 내용 검증
+        result.andExpect(status().isOk());
+        Article article = blogRepository.findById(savedArticle.getId()).get();
+        assertThat(article.getTitle()).isEqualTo(newTitle);
+        assertThat(article.getContent()).isEqualTo(newContent);
+    }
+}
