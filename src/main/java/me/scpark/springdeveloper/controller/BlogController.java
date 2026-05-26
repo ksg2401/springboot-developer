@@ -21,7 +21,6 @@ public class BlogController {
     public ResponseEntity<Article> addArticle(@RequestBody AddArticleRequest ArticleRequest){
         Article article = blogService.save(ArticleRequest);
         return ResponseEntity.status(HttpStatus.CREATED).body(article);
-
     }
 
 //    public BlogController(BlogService service){
